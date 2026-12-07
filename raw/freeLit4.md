@@ -1,3 +1,68 @@
+* RiT-2611.12852 v-pred 在大 patch pixel flow 训不动：须保留带噪输入估低方差(minor)方向速度，与主成分建模争隐藏宽度；换 x-pred 或给 raw-state 加旁路可恢复
+	* "What kills v-prediction? A Patch-wise PCA Perspective on Pixel-Space Flow Matching", NeurIPS 2026
+		* Tianze Luo; Haofeng Huang; Yuan Yao;
+			* 罗天择，黄浩峰，姚远
+		* 清华；上海期智研究院
+		> created on 2026-12-07 by OpenCode + deepseek-v4.1-flash-1017
+	* 方法全称：Raw-injected Transformer
+	* 问题诊断—v-pred 失败归因：v 本身没错，是隐藏宽度冲突；{_qc7992}
+		* 现象：JiT（pixel-space DiT 基线）用 v-pred 训失败、改用 x-pred；常见解释是自然图像在低维流形、带噪目标 off-manifold
+		* 重新归因：低方差(minor)方向的速度 ≈ 原始带噪输入的函数，主干须保留该状态，与主成分语义建模争同一隐藏宽度
+		> minor components 中的速度主要由 raw noisy input 决定，需要深层主干保留与主成分建模相竞争的信息〔sec abstract〕
+	* 诊断—patch PCA 分解数据
+		* 自然图像 patch 协方差强各向异性（eigenvalue 跨 6 数量级），分主成分与低方差(minor)方向
+		* v-pred 在低维主成分子空间能训（k=128，FID 33.99，反低于 x-pred 的 35.01），随 minor 维增加退化（k=768 全维 FID 149 失败）
+		* x-pred 全维仍 40.39（Table 1）；k 为保留主成分维数，768 为全维
+	* 机制—每方向最优仿射速度（Prop 1）
+		* 最优仿射系数 $C_i(t)=\frac{t-(1-t)\lambda_i}{t^2+(1-t)^2\lambda_i}$，$\lambda_i\to0$ 时 $\to1/t$、残差方差 $\to0$
+		* 即 minor 方向速度 $\approx(v_i^\top x_t-\mu_i)/t$，几乎完全由 raw noisy state 决定，预测它必须让主干见到 $x_t$
+	* 证据—逐层线性重构探针
+		* 每层仿射 map 从隐藏态重构 $x_t$ 算 $R^2$：v-pred 全程 $\approx0.95$，x-pred 随深度下降（eq6、Fig 3）
+		* 说明 v-pred 把容量花在传输 raw state，与主成分建模冲突
+	* 为什么 x-pred 有效
+		* raw-input bypass：参数化 $v=(x_t-\hat x_\theta)/t$ 自带 $x_t/t$，主干不必保留 $x_t$
+		* 输入嵌入自发降有效秩、对齐主成分方向（$\mathrm{erank}$、主方向能量，eq9、Fig 5）
+		* 低秩观测下隐式条件均值补全：输入线性瓶颈丢弃的方向，在 $t\to0$ 收敛到条件均值；v-pred 同观测只能平移噪声、保留单位方差（Prop 2）
+		> x-prediction 在未观测方向上去除初始噪声，并通过条件均值补全其干净数据值，可能与保留信息非线性相关〔sec4.4〕
+	* 方法 RiT—恢复 v-pred
+		* 轻量 subpatch decoder：注入 raw $x_t$（2 块、子块 8×8），补条件变化与对保留信息的非线性依赖
+		* output shortcut：时变分数型增益（纯噪声端点锚 $C_i(1)=1$），提供可学 raw-state 传输
+		* 控制实验（Table 2，受控消融）：decoder 需 raw input 且足够宽
+		* 384 宽无 raw input 失败（FID 186）、有 raw 31.85；128 宽有 raw 仍失败 220.78
+		* 加宽主干或减 patch 也能救 v-pred，但更贵
+		* 结果（ImageNet 256 class-cond）：FID B/L/H（Base/Large/Huge）3.01/2.06/1.79，优于 JiT 3.66/2.36/1.86，v-pred 经 RiT 反超 x-pred 基线
+		* 无需 PCA basis、辅助 perceptual/adversarial/频域 loss
+	* 评注
+		* （AI 评）Table 1/2 为受控消融、训练预算与最终模型不同，FID 绝对量级不可直接比较
+		* （AI 评）最可迁移的是「理想等价的 target 在有限隐藏宽度下分化」
+		* （AI 评）可推到残差/delta 预测、PDE 时间推进回归增量 vs 全量、算子学修正项，比「带宽原则」更一般
+		* （AI 评）与笔记里 x-pred=$\mathbb{E}[x_0|x_t]$ 一致
+		* （AI 评）把 x-pred 推到低秩 nullspace 的条件均值补全，并给出 v-pred 保留单位方差噪声的对照，对部分观测 PDE 条件生成有启发
+		* （AI 评）边界：分析用线性插值路径 $x_t=(1-t)x_0+tx_1$（OT/rectified flow），一般扩散路径是否同结论未讨论
+		* （AI 评）PCA 用 ImageNet 全局 patch 统计，PDE 场协方差结构不同，minor 占比与 raw-state 依赖程度会变
+	* 以下人工记录来自 [公众号报道](https://mp.weixin.qq.com/s/8Pb4h8tXO-VtP7JieL_c4Q)
+	* 现象—学噪会崩：NN 直接预测流匹配速度 v（即当前期望噪声）的生成效果不好，不如预测干净图像
+		> 何恺明团队在 JiT 中发现，把图像切成 16×16 的像素块，用同一个 B 尺寸的 Transformer 骨干训练，直接预测速度（v-prediction），生成效果会崩溃；
+		> 改成先预测干净图像（x-prediction），再把它换算成速度，模型就能正常生成。
+	> JiT 用「流形假设」解释了这一现象。
+		> 直观地说，自然图像虽然由大量像素构成，却往往分布在高维像素空间中的一个低维流形附近。
+		> 速度包含随机噪声，不受同样的约束。
+		> 由此，JiT 选择让网络直接预测干净图像。
+	* 解释局限—期望破坏：NN 预测实际是干净图像的期望，未必落在流形上
+		> 流形假设为 JiT 的发现提供了一个直观但略宽泛的解释。
+		> 在均方误差下，模型对原图的最优预测其实是给定带噪输入后，所有可能原图的条件期望。
+		> 即使这些原图都在流形上，它们的平均值也可能偏离流形。
+	* 发现—架构带宽依赖：v-预测不佳因网络含小方差分量，若只留 PCA 主分量则可正常训
+		> 清华大学与上海期智研究院的团队在一项入选 NeurIPS 2026 Spotlight 的研究中发现，直接预测速度能否成功，取决于预测目标和网络架构的带宽是否匹配。
+		> 团队用主成分分析（PCA）拆解图像块后发现，只保留变化最大的主分量时，v-prediction 可以正常训练；随着越来越多方差较小的分量加入，生成质量才逐渐恶化。
+	> 原因在于，这些小分量上的速度很大程度上由当前的带噪输入决定。
+		> x-prediction 在把原图预测换算成速度时，会直接用到这份输入，天然就能近似这些分量上的速度。
+		> 这样一来，骨干网络可以舍弃部分带噪信息，腾出带宽学习图像的主要结构。
+		> 团队还发现，在只保留部分输入的理想模型中，x-prediction 的生成过程会根据保留下来的信息，用条件均值补全被舍弃的分量。
+		> 这样能补出细节的平均形态，代价是损失了同一结构下细节原本可能有的多种变化。
+		> 直接预测速度的骨干缺少这条捷径：丢掉带噪信息，就难以估准相应的速度；一路保留它们，又会挤占学习主要结构的带宽。
+		> 团队据此设计了 RiT，让输出端的轻量解码器直接读取带噪输入，使速度预测在相同的像素分块下也能生成高质量图像。
+	* （其后论文具体内容未记录）
 * 我的 ChatGPT 对话记录：ECI/IR 全量去噪加噪采样法不恢复原数据分布，GRN unmask 有希望
 	* [2026-08-10](https://chatgpt.com/share/6a79eda2-96a0-83ec-88ef-225a54aae8be)
 	* IR 采样分布不准：算法采样所得分布不同于预期数据分布；{_q8an59}

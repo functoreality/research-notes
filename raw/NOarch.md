@@ -67,6 +67,11 @@
 		* 其他先变换到均匀 grid 的工作还有((_p26f2d))CoDA-NO
 		* 多物理 若((q4rd9n))不同子域有独立物理场（如流固耦合），((_q4tg14))grid 特征可汇总所有场的信息，而非仅 当前所在子域上定义的场 的信息；{q4tg1m}
 		* 相关综述((_p2oe9l))
+		* 双网格共用，中间层同时维护和更新 散点、网格 表征
+			* 散点向网格，用交叉注意力，AeroAgent fig3 展示 AeroFormer 汽车气动预测中表面压强用散点表征、区域气流用网格，依赖单向
+			* 双向交互—化学分子领域 Neural P³M 原子散点用 GNN 邻域通信，网格特征 FNO 全局通信，{atom,mesh}2{atom,mesh} 4 类模块
+			* 双向交互—3D 重建领域 Bifusion，散点通信用点 U-Net、体素网格 3D U-Net（均涉及多尺度表示），特征交换靠 (de)voxelization，输出层 blending 模块合并
+			* 双向交互—CV 隐表面重建 PVT（WACV2025）散点 MLP、网格 3D 卷积，特征交换靠 geo-attention pooling（散点到网格）/interpolation（网格到散点）
 	* 离散化换用另一组点，插值、编解码等
 		* 场景包括输入散点的 ansatz 精度不高，不如 CNN 等规则网格 ansatz，能补偿插值精度损失
 		* 非对称编解码：`GraphCast-2212.12794` 球面数据在经纬方形 grid，NO 推断在多面体 mesh，编码输出在 mesh 单顶点，解码输入为 mesh 三角三顶点
