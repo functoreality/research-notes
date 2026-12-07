@@ -1,3 +1,47 @@
+* PhysicsTransformer-2607.24513 PDE 场按空间分块，各块投影为多 token，跨块交互后缓存各层 token 供密集查询，by 人大孙浩、闫梦涛等
+	* "Physics Transformer: Tailoring Transformer for General PDE Prediction"
+		* Guoze Sun; Rui Zhang; Jiankai Tang; Mengtao Yan; Runze Mao; Zhi X. Chen; Hao Sun
+		* 人大高瓴、北大力学系
+		> created on 2026-10-27 by Codex + GPT-6.1-Sol-high
+	* 方法全称：Physics Transformer，通用 PDE 预测架构，各数据集分别训练
+	* 保局部表示容量：先分 $P$ 个空间 patch，每块保留 $M$ 个自适应投影 token（sec3–4）
+		* 不规则点集分块：Hilbert 排序后等点数切块，固定块数 $P$，逐层换坐标轴排列以移动边界（sec3.1）{_qc7k4q}
+		* 块内投影：点特征 $F_p$ 生成分数 $S_p=F_pW_s$，各块共享 $W_s$
+			* 编码权重：$\Phi_p=\operatorname{softmax}_{K_p}(S_p)$，沿块内 $K_p$ 个点归一化
+			* 解码权重：$\Psi_p=\operatorname{softmax}_{M}(S_p)$，沿 $M$ 个 token 归一化
+			* 编码：$T_p=\Phi_p^\top V_p$，$V_p=F_pW_v$（sec4.2，修正 sec3.2 的 $K_p$ 记号）
+		* 点特征重建：$\overline F_p=\Psi_pT_p^{\prime}W_o$，供下一层重新分块投影（sec3.4）
+		* 全域容量：块支撑不交，编码基张成空间维数 $\sum_p\operatorname{rank}(\Phi_p)\le PM$（sec4.3）
+			* 达上界条件：每块 $K_p\ge M$ 且 $\Phi_p$ 列满秩，重建基对 $\Psi_p$ 同理
+			* 对照：固定一次前传的基与混合权重，全域 $M$ token 的空间混合秩至多 $M$
+		* （AI 评）局部秩可累加解释容量上限增加，未证明学得满秩，也未证明误差因此下降
+	* 降 $PM$ 个 token 联合注意力代价：沿空间、槽位两轴分别交互（sec3.3、3.6）
+		* 跨块：固定槽位 $m$，沿 $P$ 个 patch 注意力，加入块中心空间信息
+		* 块内：固定 patch，沿 $M$ 个槽位注意力，再接 FFN
+		* 复杂度：省略通道因子，投影 $O(NM)$，分轴注意力 $O(MP^2+PM^2)$，联合注意力 $O(P^2M^2)$
+		* （AI 评）共享生成器鼓励槽位对齐，不保证同序号 token 对应同种物理机制
+	* 密集查询复用支撑点计算：一次支撑点前传，缓存各层交互后的 token 和分块归属（sec3.5、Alg1）
+		* 选局部 token 库：query 找最近支撑点，逐层取该支撑点所属 patch
+		* 生成 query 特征：坐标编码与可选输入特征初始化，逐层生成 $M$ 个 softmax 解码权重
+		* 更新 query 特征：各层只对所选 patch 的缓存 token 加权重建，末层接输出头
+		* 解码实验：DrivAerML 50 个测试样本，固定 100K 支撑点缓存后查询完整网格（AppA.2、Tab9）
+			* 支撑点与全网格误差几乎一致，例表面压力 $3.35\%\to3.34\%$、剪应力 $5.24\%\to5.25\%$
+		* （AI 评）固定输入加密查询检验输出坐标泛化，不能单凭此推得更换输入采样也稳定
+		* 输入点数另有消融：100K 点训练，推理输入从 100K 增至 1M，误差改善不足 $1\%$（sec5.6）
+	* 消融边界：细分空间有收益，但块内样本太少可能使投影不稳（sec5.4–5.5）
+		* （AI 评）TRL 块数从 1024 增至 4096 后误差回升，欠采样归因属推测，未直接测局部秩或条件数
+	* （AI 评）函数投影视角不自动赋予离散不变性，点维 softmax 未显式补偿非均匀采样密度
+	* 数据：全用现成集，无自建数据（sec5.1、AppB）
+		* The Well：TRL2D 辐射冷却混合层、Gray–Scott 反应扩散，规则网格含时场
+		* REALM：火箭燃烧室不规则网格反应流
+		* F1-Airfoil：GRaM 2026 的 Warped-IFW 三维前翼瞬态流，输入 5 帧、联合预测后 5 帧，不自回归
+			* 数据入口：[Warped-IFW](https://huggingface.co/datasets/gram-competition/warped-ifw)，列有 `.npz` 文件
+			* 访问条件：登录 HF 并取得访问资格，匿名下载返回 401，官方竞赛代码未见 CFD 数据生成程序
+		* NASA-CRM：飞机 RANS 表面场
+		* DrivAerML：汽车高保真表面及体积流场，含压力、速度、壁面剪应力（AppB）
+			* 文件：[run_1](https://huggingface.co/datasets/neashton/drivaerml/tree/main/run_1)，`.vtp`、体网格分片、面积 `.npy`
+			* 生成程序：未见完整 CFD 生成流程，附带 OpenFOAM 默认输出不等于研究实际设置
+			* 版本区别：论文用 500 例、400/50/50 划分，当前官方发布 484 例、400/34/50 划分
 * PF-2608.12286 同参数多个稳态逐解生成，参考解排序监督，标签外解槽只训物理残差
 	* "PatternFormer: Learning Multiple Solution Patterns in Reaction–Diffusion Systems"
 		* Zhipeng Chang; Wenpeng Yin; Wenrui Hao;
