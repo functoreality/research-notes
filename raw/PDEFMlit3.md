@@ -1,4 +1,45 @@
 > 2026-08-30 从多个源笔记中抽取整合
+* SaT-2611.37497 含时 PDE 基模微调，预测偏离参考轨迹后怎么办？从各预测态重启数值求解器，监督后续多步
+	* "Solver-as-Teacher: Solver-Guided On-Policy Post-Training Framework for PDE Foundation Models", NeurIPS 2026
+		* Hao Wei; Shangzhe Li; Nils Thuerey;
+		* TUM、UNC Chapel Hill、MCML
+		> created on 2026-12-13 by Codex + GPT-6.3-Astra-medium
+	* 方法全称：Solver-as-Teacher
+	* 自回归误差累积，分开看训练输入取自哪条轨迹、标签从哪个状态起算（sec3，appG.3–4）
+		* 单步监督微调：参考态 $u_k$ 输入学生 $G$，拟合求解器 $S$ 给的 $u_{k+1}=S(u_k)$
+		* 展开训练：从同一初值滚出 $\hat u_{k+1}=G(\hat u_k)$，仍拟合 $u_{k+1}$（SaT-1）
+		* 在线造数据：按当前学生自回归访问的状态采样，从各状态调用教师生成后继标签（on-policy）
+			* 对照—要求回到原轨迹，目标是 $u_{k+1}$；要求从当前状态走对一步，目标是 $S(\hat u_k)$
+	* 训练—监督窗口内误差及其放大：从同一预测态比学生与求解器走 $j$ 步的结果，推理只滚学生（eq2–3，appK）
+		* 学生只滚一条 $K$ 步轨迹，各起点 $0\le k<K$ 分叉求解，损失 $\ell(\hat u_{k+j},S^j(\hat u_k))$；{_qcdg6r}
+			* 前瞻上限 $m$，取 $1\le j\le\min(m,K-k)$，按起点、深度加权 $\gamma^k\lambda^{j-1}$ 后归一化
+			* （AI 评）例：$\hat u_3$ 可同时拟合 $S(\hat u_2),S^2(\hat u_1),S^3(u_0)$，末项就是原轨迹标签
+			* （AI 评）表15 取 $\gamma=\lambda=0.9,m=5$，分支损失内时刻 $t$ 各目标等权，总权重正比于 $\min(t,5)0.9^{t-1}$
+		* 兼顾原轨迹（SaT 后缀为 $\alpha$）：分支损失和原轨迹损失分别占 $1-\alpha,\alpha$，后者按 $\gamma^k$ 加权归一化；{_qcdg6z}
+			* SaT-0 只用分支，SaT-.5 各半；两项均用 MSE 与 $H^1$ 误差平方加权和（eq4，表15）
+		* 反传范围：求解器只造标签，不反传；学生可整条反传，也可固定各输入态逐步重算、只反传一步（appA）
+		* 降造标签开销：同一深度尚未结束的分支拼批推进，求解器不支持批处理则各分支独立并行（sec3）
+			* KF2D，$K=10,m=5$，拼批较串行快约 14 倍，仅计求解器（表11）
+			* 含预热的总训练耗时：KS3D 三模型 SaT-0 较 SaT-1 多约 5%–50%（表6）
+	* 单步误差推多步误差：用 $S$ 的 Lipschitz 常数递推，需控制学生访问态上的单步误差（appG）
+		* 预测、参考逐时分布 $P_k\ll Q_k$ 时，预测态平均单步损失至多为参考态的 $\max_k\|dP_k/dQ_k\|_\infty$ 倍（G.32）
+			* 固定初值、确定性推进，两轨迹某步分离即为不同点质量，哪怕极近也无有限密度比（G.3）
+		* 直接在学生态监督：定理 G.1 在 $\alpha<1$ 时用各分支首步项界定某次迭代的多步 RMSE，仍含平均遗憾和动力学放大因子
+			* （AI 评）证明舍去 $j>1$ 项，无法判断多步分支是否优于单步；固定采样状态的分析也未保证整条反传收敛
+	* 50 步全程 RMSE 收益来自哪里？七任务、六基模，统一单帧输入、单步预热，各配置分别调参（appD–F）
+		* 改用多步分支监督：SaT-0 较 只拟合原轨迹的 SaT-1 在 22/24 组降低 RMSE，分任务跨模型均值降 2.4%–22.6%（表1、22）
+			* 增加静态数据：另采初值，补齐每轮标签数，六组均有改善，仍均不及 SaT-0（表18）
+			* （AI 评）多步比一步重算好？可比 $m=1,5$，对齐各时刻总权重；表15 固定 $m=5$，未隔离此效应
+		* 替换数值教师：改用微调大基模或专训 FNO/AFNO，七任务各自跨模型平均 RMSE 均升高（表19）
+		* 教师可靠性：KS2D 教师从 $128^2$ 粗化至 $80^2$，教师长滚 36 步后发散，学生平均 RMSE 从 0.090 升至 0.268（sec6）
+		* 替换监督：同在学生态训练，局部 PDE 残差（有无原轨迹锚定均试）在三个二维任务的跨模型平均 RMSE 均高于 SaT-0（表20）
+			* （AI 评）监督对象与时间跨度同时变化，难分辨是直接给解更易训，还是多步放大了局部误差
+		* （AI 评）sec5.1 把部分架构收益归因于缺历史编码，但多帧模型也改成了单帧，未对照同一模型有无历史输入
+		* 另评估各尺度能量占比：逐样本归一化径向能谱，再比较预测、参考的平均谱（F.3–4）
+	* 公开示例—三维 Kolmogorov 流，周期 $64^3$ 三分量速度场，训练、验证、测试各 50、5、5 条，每条含初态 51 帧；{_qcdg8j}
+		* [下载](https://huggingface.co/datasets/thuerey-group/Solver-as-Teacher/tree/main/KF3D/data)，区别于 appE.3 的 200 步测试轨迹
+		* [代码](https://github.com/tum-pbs/Solver-as-Teacher)，用 sat-generate --task kf3d 调 Exponax 另生成
+	* [公众号报道](https://mp.weixin.qq.com/s/fanxOTviEpgVjjWew6PsAQ)
 * TREX-2608.11937 含时 PDE 基模蒸馏：初值分布未知时，从少量观测启动教师长轨迹，蒸馏小型时间推进器
 	* "Distillation of Foundation Models for Time-dependent PDEs", NeurIPS 2026
 		* Daniel Musekamp；Boshra Ariguib；Andrei Manolache；Mathias Niepert
