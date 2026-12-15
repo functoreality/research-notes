@@ -1,3 +1,43 @@
+* IterCorr-2612.03113 单 PDE 难一次拟合全解，逐轮用修正后解的物理残差训增量网络，只给网络读入的当前解加退火噪声
+	* "Iterative Physics-Informed Corrections for PDE Solving"
+		* Jin Wu; Xinquan Huang; Paris Perdikaris;
+		* UPenn、复旦
+		> created on 2026-12-15 by Codex + GPT-6.3-Astra-medium
+	* 方法全称：Iterative Physics-Informed Corrections
+	* 逐例求解—训练并累加增量（§3）：各轮求同一解 $u^*$，直接预测全场可能忽略当前解 $u_m$，理想增量 $u^*-u_m$ 则随之变
+		* 表3、5 Darcy 上 FNO 等步数、5 种子平均相对 $L^2$ 误差（$\times10^{-4}$）：单阶段 9.15、退火全场 9.38、无噪增量 1.72、退火增量 0.87；{_qcfd86}
+			* （AI 评）固定网格每轮只见一份输入，靠调参也可能拟合该轮增量，表5 未分离直接保留旧解的收益
+		* 式7、alg2 按修正后解的原方程残差训增量 $d$（坐标版由新网络给出），$R$ 合并加权 PDE、初边值残差；{_qcff28}
+			* 固定网格，式7 限制修正幅度，最小化 $\frac12\|R(u_m+d)\|^2+\lambda\|d\|^2$
+			* 式10 线性化 $R$ 且放开 $d$ 的表征限制才得正则 Gauss–Newton 子问题
+		* 固定网格差分或谱求导，alg1 从给定初猜出发迭代 $T$ 轮，每轮固定 $u_m$ 及带噪输入 $v$，按式7 训 $d=D_\theta(v)$ 共 $K$ 步
+			* 固定网格用同一 $v$ 算最终增量，$u_{m+1}=u_m+d$，存网格值，下一轮接着训同一网络
+			* 表1 直接优化网格值，即使更新次数增至至少十倍，解误差仍高于多数 IterCorr 配置
+			* 图8 Poisson 固定总步数，外层更新太少或每轮训练太短均吃亏
+		* 重采样配点、用 AD 算空间导数时，alg2 每轮新训坐标网络，读入坐标及乘边界因子前的带噪累计场
+			* 冻结旧网络参数，沿用各轮噪声，在新点依次重算各轮修正，保留对坐标的依赖，求导图随轮数增长
+			* 附 E.1 从零场起逐轮累加，累计场乘边界因子得解；每步每格重采一点，格内噪声视作常量，首轮无噪后五轮递减
+			* （AI 评）格内求导未计跨格噪声跳变，不能据此保证拼出的解跨格连续
+			* 附 E.2 一阶 ODE，多阶段网络 MSNN 只读坐标 vs 加读当前解（有、无噪声），误差范围重叠，末轮倍率也不同
+	* 为降低修正后物理残差对输入扰动的敏感性，只扰动增量网络输入，累加基底保持 $u_m$
+		* alg1 带噪输入 $v=u_m+\sigma_m\epsilon$，$\epsilon\sim N(0,\Sigma)$
+			> 算法1 在每个阶段采样一次扰动，并在内部优化期间保持其不变。
+		* 式13–15 固定参数，只考察 $q(v)=R(u_m+D_\theta(v))$ 的 $\frac12\|q(v)\|^2$ 对噪声的期望
+			* 式15 小噪声、残差加权曲率可忽略时，近似多罚 $\frac{\sigma_m^2}2\|J_q(u_m)\Sigma^{1/2}\|_F^2$
+			* （AI 评）跨轮希望修正随当前解变，轮内限制的是固定基底时残差对输入的局部变化
+			* （AI 评）实际对一次抽样连训多步，期望展开不能保证实际敏感性下降
+		* §3 式15 后，后期放松惩罚以细调弱模态，固定网格逐轮减小噪声，表3 Darcy、KS 均较无噪声时平均误差低
+			* 附 B.1 取线性递增 $\beta:0\to10^{-4}$，将 $\sqrt{1-\prod_{i\le m}(1-\beta_i)}$ 降序排，Darcy 再乘 0.01
+			* 表4 FNO 用空间相关高斯场替代独立高斯噪声，Darcy、KS 平均误差更低，Poisson 相近
+			* 附 A.2 单独考察调度，FNO 有监督拟合正弦和，图9 退火较恒定、反向调度更利于若干弱模态
+				* 图9 FNO 有监督拟合正弦和，振幅 $1,0.1,0.01$ 分别配频率对 $(1,8),(2,16),(4,32)$
+				* 式46 跟踪各模态振幅相对平方误差，大振幅通常先学会，同幅异频的收敛轨迹也不同
+	* KS 单阶段与迭代修正均用 Scale-PINN 稳定训练，附 B.4 在取模平方前给 PDE 残差加相邻优化步的预测差项
+		* 第 $k$ 步预测记作 $w_k$，附加项 $(I-\alpha^2\Delta)(w_k-w_{k-1})/\tau$，与外轮增量分开
+	* 单例参考解生成代码，附 B.2 GitHub：VivianWu2021/IterCorr
+		* 1D 周期 KS、KdV 给定初值，伪谱法配 ETDRK4 生成轨迹，分别见 ks、kdv 下的 pde.py
+		* 2D Darcy 用 darcy/pde.py 的 solve_darcy 做有限差分，系数取现成数据首例、最近邻改分辨率
+	* [公众号报道](https://mp.weixin.qq.com/s/Fl_HYcB_kgG62tPFu4fAtg)
 * PhysicsTransformer-2607.24513 PDE 场按空间分块，各块投影为多 token，跨块交互后缓存各层 token 供密集查询，by 人大孙浩、闫梦涛等
 	* "Physics Transformer: Tailoring Transformer for General PDE Prediction"
 		* Guoze Sun; Rui Zhang; Jiankai Tang; Mengtao Yan; Runze Mao; Zhi X. Chen; Hao Sun
