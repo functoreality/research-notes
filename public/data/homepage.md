@@ -27,8 +27,11 @@
 
 注意：虽然这些笔记的文件名整体上概括了它里面的主要内容，不过你也别把它太当回事——在我的笔记方法里，当我对一个话题做了很多轮次的展开以后，所得到的内容可能已经完全偏离最开始讨论的出发点了。
 
-* paramPDE NOarch NOinput dynamics aisc1 PINN INRarch numeric fieldRep
-* ML NNarch Transformer elementRouting data optim generative triz4ml
+* NOarch NOinput dynamics PINN
+* aisc1 paramPDE invDP
+* INRarch numeric fieldRep
+* ML NNarch Transformer elementRouting
+* data optim generative triz4ml
 
 ## 文献笔记
 
@@ -41,7 +44,8 @@
 如果你从这里开始，或许可以在一定程度上重现出我添加笔记的过程——我是如何为一篇论文整理文献笔记，从里面抽取出有价值的关键信息，然后，在主笔记里找到一个合适的位置，把它链接过去的。
 
 * PDEFMlit3 PDEFMlit2 PDEFMlit1
-* AISClit10 AISClit9 AISClit8 AISClit7 AISClit6 AISClit5 AISClit4 AISClit2 AISClit1
+* AISClit10 AISClit9 AISClit8 AISClit7
+* AISClit6 AISClit5 AISClit4 AISClit2 AISClit1
 * NOlit dynSysLit ROMlit
 * TfLit2 TfLit
 * freeLit4 freeLit3 freeLit2 freeLit1
