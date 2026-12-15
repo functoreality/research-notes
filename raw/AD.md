@@ -225,7 +225,7 @@
 			* 对给定 $\theta$（surrogate），优化 $\lambda_i,z_i$，目标函数 $L+G$（要加权；可并行）
 			* 给定 $\lambda_i$ 微调 $\theta,z_i$，目标函数仅 $L$
 			* 看起来意义不如 hypernet 交替版、AD 同步版，因为总要优化 $z_i$
-	* `invDP%`“额外非设计参数”情形，$G=\mathbb{E}_\mu G[u,\lambda,\mu]$，$L=L[u;\lambda,\mu]$
+	* invDP-目标形式-额外非设计参数((n43e25))情形，$G=\mathbb{E}_\mu G[u,\lambda,\mu]$，$L=L[u;\lambda,\mu]$
 		* 以下主要讨论单个 $\lambda$ 情形
 			* 粒子群 $\lambda_j$ 情形，hypernet、AD 均补充 $\sum_j$，AD 再用 $z_{ij}$ 即可
 		* 记号不再区分是否针对正问题用 metaL 预训：默认按 from-scratch，已预训的再固定 $\theta$ 即可
