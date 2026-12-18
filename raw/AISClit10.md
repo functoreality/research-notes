@@ -1,3 +1,48 @@
+* RNO-2405.17509 变几何 PDE：把邻近样本的解搬到目标域，只学剩余差值
+	* "Reference Neural Operators: Learning the Smooth Dependence of Solutions of PDEs on Geometric Deformations", ICML 2024
+		* Ze Cheng; Zhongkai Hao; Xiaoqiang Wang; Jianing Huang; Youjia Wu; Xudan Liu; Yiru Zhao; Songming Liu; Hang Su;
+		* 博世中国；清华大学（清华–博世联合机器学习中心）
+		> created on 2026-12-10 by Codex + GPT-6.2-Sol-high
+	* 方法全称：Reference Neural Operators
+	* 变几何求解算子：复用可配准的近邻解，再补搬运解释不了的响应
+		* §3.1 参考解 $u_r$ 定义在 $\Omega_r$，形变 $\varphi:\Omega_r\to\Omega_q$ 对应查询域
+		* §3.1 预测 $\hat u_q=u_r\circ\varphi^{-1}+\delta u$，以 $u_q-u_r\circ\varphi^{-1}$ 监督 $\delta u$；{_qcia22}
+		* §3.3 网络输入：查询坐标、搬来的参考场、逆位移 $\varphi^{-1}(x_q)-x_q$、几何参数（编码取差）
+		* 附录 D 取小形变 $\varphi=T_\varepsilon$：$u_q\circ\varphi-u_r=\varepsilon\dot u+o(\varepsilon)$
+			* （AI 评）标签是有限增量，未除以 $\varepsilon$；没有证据说明网络学出了形状梯度
+		* §4.5 给同样的参考信息，直接预测 $u_q$ 比预测残差误差高；附录 E 只搬运也更差
+			* （AI 评）残差形式有收益；缺固定残差形式、只改变配准质量的对照
+	* 让参考场和标签对应同一几何位置
+		* §3.3 对查询点 $x_q$，在参考网格插值 $u_r(\varphi^{-1}(x_q))$
+			* 附录 D 把参考解搬到查询域，保留目标标签原值；反过来需插值目标解
+			* 附录 B Airfoil-Euler 网格同源，按点索引对应，省去估计形变和插值
+		* §3.3 已知边界对应：取查询域最近边界点的逆位移，乘边界距离的高斯衰减和外壁截断
+			* （AI 评）最近点切换可引起跳变；固定外壁仍不能保证离散形变不折叠
+		* §3.1 配对要求可逆的光滑域变换；孔洞数可跨样本对变化，同对内不增减
+	* 编码部件变化，调节空间交互范围
+		* §3.2.1 逐几何部件共享编码器，再求和；部件的形变由配对前后的参数差给出
+		* §3.2.2 各层重用参考场和逆位移；各输入场在查询网格上共享注意力核
+		* §3.2.2 DACA：内容注意力乘 $e^{-\|x-y\|^2/\gamma^2}$ 后再归一，$x,y$ 取物理坐标
+		* §4.4 增大 $\gamma$，NS2d 误差升、静磁 Inductor2d 降；后者设 $\gamma=\infty$
+			* （AI 评）§4.5 删 DACA 是去整层，不能把该消融的收益都算给距离权重
+		* 附录 C 免算点对：用随机傅里叶特征 $z$ 的内积近似欧氏高斯距离核；{_qcia6r}
+			* 合并两种特征：$q(x)\otimes z(x)$、$k(y)\otimes z(y)$；先聚合键值，再逐查询收缩
+			* $N$ 点、通道宽 $d$、$D$ 个随机频率：$O(Nd^2D)$ 计算，$O(d^2D)$ 聚合张量
+			* 式(23)用点积内容核，收缩式未列归一化分母
+			* （AI 评）有限随机傅里叶特征内积可为负；若补分母，得另外考虑数值稳定性
+	* 训练怎样配对，测试从哪里拿参考解
+		* 附录 A 随机几何各生成一个扰动伙伴，按对切分；四套自建数据用 COMSOL 6.0
+		* 附录 B 建议仿真时在同一对内固定 BC、只变几何，BC 可跨对变化
+			> 建议对内固定边界条件而改变几何，边界条件可跨对变化。（附录 B）
+		* 附录 B 事后检索：用几何参数距离或对应点位移的范数找近邻
+			* §4.3、附录 E 参数距离增大时误差多会上升；Inductor2d 是例外
+			* 附录 B AirfRANS 同时匹配形状、工况，压力可能更看重来流速度和攻角
+		* §4 测试时给定扰动伙伴的真解；附录 B 两套机翼数据都从训练集取最近参考解
+			* （AI 评）测试对内需提供已知近邻解；算部署成本时要计入参考解来源
+		* 附录 B 复用 Geo-FNO 的 Airfoil-Euler：裁至翼型邻域，改预测密度，用 200 训练样本
+			* Geo-FNO §4.4：二维跨声速 Euler，NACA-0012 形变，结构网格上预测 Mach 数
+			* （AI 评）裁剪同时改变学习域和评分区域，不能直接与全域误差比较
+		* 附录 B AirfRANS 几何和工况都变；表 5 中只在压力上优于同样用参考的 R-GNOT
 * IterCorr-2612.03113 解单个 PDE，从初猜逐轮累加网络给出的修正量，每轮用修正后解的物理残差训网络
 	* "Iterative Physics-Informed Corrections for PDE Solving"
 		* Jin Wu; Xinquan Huang; Paris Perdikaris;

@@ -214,6 +214,7 @@
 				* 简化动力学：固定域上动力学复杂，但配合上动态域变换后简化，见((q4rb00))连续介质物理-Lagrange描述（其域变换据物理意义直接设定，非学出）
 					* 域变换目的为 简化场的动力学，而非简化区域；认为区域不复杂，或不视为主要复杂度来源
 				* 简化解流形：固定域上解流形 width 大，((_q81b46))人工设计区域变换 以加速 Kolmogorov n-width 衰减
+				* 利用不同域的参考解((qcia2p))，reference NO
 			* 变换学出方式
 				* 解方程：((_q4re3s))Laplace 方程，Dirichlet BC 保证参考域与目标域边界匹配
 				* PINN：((_n7ne61))PhyGeoNet 在规则区域 CNN，变换似乎用 physics-informed 方式给出

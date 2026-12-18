@@ -44,10 +44,12 @@
 		* feature-embedding（绝对位置编码）
 			* 预设：加性正弦位置编码（Transformer 最初提出时），concat 坐标（FNO）
 			* 纯学：ViT 最初提出时
-		* attn-bias，各头独立
+		* attn-bias，各头独立；{qcia6i}
 			* 预设：Alibi((_n8un5s))，惩罚与距离成正比；各头的惩罚权重为独立超参
+				* 近似—用内积，即 kernel-trick，如((_qcia6r))针对高斯距离核，近似方案类似 Performer 线性注意力
 			* 纯学：SWin
 			* 网络生成：SWinV2 LogCPB
+			* 注：attn-bias 一般讨论见((n7pe3p))注意力.attn-score.attn-bias
 		* query/key，如（预设）RoPE
 	* 坐标变换预处理，((_q81007))NO 轴向注意力 RoPE 所用位置由原位置过可学网络给出；{q81b7f}
 		* 解读方式：((q81c0f))1D 空间坐标变换 共轭作用于现成函数变换（1D 注意力）得新的函数变换
@@ -85,7 +87,7 @@
 	* attn-score
 		* 内积变种：SWin V2 余弦注意力，((q15j8k))QK RMSNorm
 		* 注意力可加 dropout((o31f1s))
-		* attn-bias
+		* attn-bias，可用于((qcia6i))位置编码
 		* 这里讨论计算方式；计算结果分析见((q5ra8m))attn-map
 	* softmax；一般（对象不限于 token）见框架((o31a0d))加权平均
 		* 变种：softmax1（分母 +1），允许总和小于 1（一般框架((q6nm78))次归一化）；{n7pe44}
