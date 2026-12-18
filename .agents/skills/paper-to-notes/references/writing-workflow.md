@@ -130,8 +130,8 @@ plan 更新完成后，仿照 `../literature-note-writing/SKILL.md` §5.3 的双
 ## 步骤二：改写并写入正式文献笔记
 
 1. 如果用户要求正式写入，结合用户反馈建议，对草稿进行评审和改写
-2. 将最终版本**追加**到对应的正式文献笔记文件（如 `raw/AISClitN.md`）的开头（不是结尾）
-3. 运行 `../literature-note-writing/scripts/check-note.sh "$FILE"` 验证格式
+2. 按 `main-note-integration` §2.1 选择对应文献系列，将最终版本**追加**到正式文献笔记文件（如 `raw/AISClitN.md`）的开头（不是结尾）
+3. 按 `literature-note-writing` §5.2 运行 Python 脚本，验证写入后的正式文献笔记文件
 4. 写入后再次暂停并请求用户审阅
 
 如果用户要求直接写入主笔记，则跳过步骤二、直接进入步骤三，后续追加 UID 也直接在临时文件中进行。
