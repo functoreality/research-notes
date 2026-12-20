@@ -136,6 +136,7 @@
 						* 使用((q26a8k))随机区域形状
 							* FlowBench((_p4tb4h))区域随机挖洞，形状包括球谐、NURBS、动物形状等；{q26a8c}
 							* 区域带多个洞的数据集((_q14g1l))；放多个对象((_q1ob1d))基于 OpenFOAM 生成；{q26a9m}
+							* BreakFlow((_qcki4q))二维不可压绕流，随机布置的矩形障碍关于中轴镜像对称
 					* 相关：((n8i96v))科学计算数据集
 				* 涡度形式数据集
 					* FNO 原论文有相应不可压 NS 数据集
@@ -177,6 +178,7 @@
 				* 可参考 MindFlow 介绍，[视频](https://www.bilibili.com/video/BV1be411Q7qZ) 08:30
 				* 2024-03-19 工院杨老师提到算飞机起落架、汽车后视镜等局部凸出部件的阻力
 				* ((_o99b8u))CFDBench 数据集介绍有讨论 方腔流、圆管流、堤坝流、圆柱扰流 各自的复杂性和难点
+				* 各 NO 精度比较可见 fluidsbench.org
 		* 其他
 			* Eikonal 方程；PI-DeepONet 实验考虑了 2D 圆形、机翼
 			* ((_o9ba1u))（1D）Cahn-Hilliard, Fokker-Planck

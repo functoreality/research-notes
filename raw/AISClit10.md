@@ -1,3 +1,54 @@
+* 2605.15399 NO 要解多少次才省时？数值法越难靠粗化提速，代理即使误差更大也可能更早回本
+	* "Breakeven complexity: A new perspective on neural partial differential equation solvers", NeurIPS 2026 oral
+		* Yijing Zhang; Nicholas Roberts; Tanya Marwah; Mikhail Khodak;
+		* UW–Madison；Princeton；Google DeepMind
+		> created on 2026-12-20 by Codex + GPT-6.3-Astra-medium
+	* 方法全称：breakeven complexity
+	* 重复求解—按模型达到的精度估算回本轨迹数（sec3，沿用文献 [21] 的摊销思路）
+		* 数值基线单轨耗时 $S$，推理单轨耗时 $I$，造数和训练共耗时 $B$，部署需解 $N$ 条轨迹
+		* 总耗时 $B+NI$ 与 $NS$ 持平于 $N^*=B/(S-I)$，超过才省时；$S\le I$ 时永不回本（式1）
+		* 按每个模型、预算的实测误差选基线（式2）：同测试集、同参考解，取误差不大于模型的最快数值配置
+			* 默认按测试均值匹配，单轨 nRMSE 按通道分别算时空相对 $L^2$ 误差再取通道平均（sec3.1）
+			* 降成本（sec4.3）：粗化网格时按稳定性限制放大时间步；周期任务用 ETDRK，固定时间步只粗化空间
+		* （AI 评）跨模型选型先筛任务容差，再按预计 $N$ 比总耗时；各自 $N^*$ 对应的精度、对手都可不同
+		* 计时口径（sec4、6，附B）：同卡 L40S，$B$ 只算造数与选中的一次训练，不计扫参、共享预训练及初始化
+			* $I$ 按单卡能装下的最大批量分摊，适合大量独立求解
+			> 若计时不确定性覆盖 $I/S=1$，有限次回本与无法回本都有可能。（附E，原符号 $r=I/S$）
+	* 何时更早回本？固定预算看单轨省多少，改变预算还得看节省能否赶上新增投入
+		* 换任务—高保真求解贵还不够，得看降精度后还贵不贵（fig5）
+			* 周期问题可大幅粗化才明显损失精度；BreakFlow 数值法仅提速约 10% 误差就陡增（sec6.3）
+			* 最大预算下 FFNO 随 KS 升维、Gray–Scott 延长预测、BreakFlow 提高 Re，匹配基线变贵，单轨净省 $S-I$ 增大（fig8）
+				* 平均误差升而 $N^*$ 降，均按各自误差匹配（table6–8，周期任务 64 ks，绕流 420 ks）
+				* Gray–Scott 25 步延至 200 步，平均 nRMSE 0.0031 升至 0.0388，回本从 253 万条降至约 40 万条
+			* 低预算反例（table6）：1 ks 时 KS 从二维升三维，FFNO 从约 53 万条变为永不回本
+		* 加预算—二维 KS 上 FFNO 的平均误差持续降，回本轨迹数先降后升（table6）
+			* $B$ 取 2、4、8 ks，平均 nRMSE 依次为 0.0674、0.0349、0.0137，$N^*$ 约 90、60、120 万
+			* （AI 评）4、8 ks 的单轨净省 $B/N^*$ 均约 6.68 ms，误差减半也没多省时间
+		* 换模型—BreakFlow 420 ks，FFNO 比 DPOT 更早回本（3068 对 3483 条），平均误差却更高（0.1121 对 0.0410，table5）
+			* （AI 评）同组候选中 DPOT 更准，匹配的 $S$ 只会更高或持平；回本更晚说明推理多耗的时间超过基线差价
+		* 换基模规模—同造数加微调耗时、不计预训练，Poseidon-L 平均误差在三项二维周期任务均高于 T，BreakFlow 则更低（各取最大预算，table2–5）
+			* 按平均误差匹配，L 在这四项上都比 T 稍晚回本，BreakFlow 仅差一条（3484 对 3483，table5）
+	* 关心最差轨迹—固定模型，双方按测试集平均、最大 nRMSE 各匹配一次，最大口径的回本点也可能更低（sec4.4）
+		* 二维 NS（table2），从平均换到最大口径，8 ks 的 EddyFormer 从约 63 万条变为永不回本
+			* 反向例子：64 ks 的 DISCO 从约 4525 万条降至 3699 万条
+		* Gray–Scott 上 FFNO、Poseidon-T 两个回本点接近，文中解释为误差相对数值法更集中（fig6，8 ks）
+			* （AI 评）若两口径选中同一档数值解，回本点必相同，哪怕模型误差有长尾；不能单凭两者接近判稳健
+	* 训练随机性（附G）：四任务各预算固定测试集换三个种子，FFNO、Poseidon-T 误差波动未跨档，平均口径回本点不变
+	* 给定 $B$ 造多少数据？逐模型、任务用小预算实验拟合平均误差，再约束造数与训练总耗时求极小（附C）
+		* 训练轨迹数 $n$，优化秒数 $t$，拟合 $\hat L=L_\infty+a n^{-\alpha}+d t^{-\beta}$（式7）
+		* 生成每轨耗时 $c$，取 $t=B-cn$，在 $0<n<B/c$ 内选使 $\hat L$ 最小的 $n$（式8–9）
+		* 大预算按预测分配实训，平均与最差口径共用该模型；未验证全局最优（fig2，附C）
+	* 复用基准注意公开版帧数、样本量差异—[数据](https://huggingface.co/datasets/yijingz/breakeven_complexity)
+		* [生成程序](https://github.com/yijingz02/breakeven_complexity)
+		* BreakFlow（附A）：PyFR 二维不可压绕流，随机矩形障碍关于中轴镜像，按 Re 分档，保留单轨耗时；{_qcki4q}
+			* Gmsh 三角网格，另用 ParaView 转 $64^2$，存速度、压力、涡量，评估只用两速度分量与压力
+			* $Re$ 分 $(10,40]$、$(40,90]$、$(90,160]$，每档训练 2000、测试 50，主实验混合三档
+			* 下载版另有低两档训、高档测的 ood 划分（数据卡），还有非结构网格模拟文件
+			* 下载版横向速度文件头：训练 41 帧、测试 201 帧，与附A 所述 40 帧有出入
+		* APEBench 周期算例（附A、数据卡）：Exponax 重生成 NS、KS、Gray–Scott 轨迹，另列不同分辨率下的误差与耗时
+			* 公开分片与文件头：三项二维任务各 2 万训练、1000 验证；附A 报告各生成 20 万训练、1000 测试
+			* 一维、三维 KS 训练分别 2 万、1 万，验证分别 1000、100
+	* [公众号报道](https://mp.weixin.qq.com/s/oGhs8__fV5kEhSIeBWq2bw)
 * RNO-2405.17509 变几何 PDE：把邻近样本的解搬到目标域，只学剩余差值
 	* "Reference Neural Operators: Learning the Smooth Dependence of Solutions of PDEs on Geometric Deformations", ICML 2024
 		* Ze Cheng; Zhongkai Hao; Xiaoqiang Wang; Jianing Huang; Youjia Wu; Xudan Liu; Yiru Zhao; Songming Liu; Hang Su;
